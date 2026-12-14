@@ -1,0 +1,7 @@
+{
+    "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+    "builtin-baseline": "39ec37c17d122da0c98c3279e6a6b0f4efb75c4a",
+    "dependencies": [
+        "ffmpeg"
+    ]
+}

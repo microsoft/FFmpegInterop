@@ -64,6 +64,12 @@
     <Fuzzing Condition="'$(Fuzzing)' == ''">false</Fuzzing>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgAutoLink>false</VcpkgAutoLink>
+    <!-- Share the install location with declarative runtime deployment. -->
+    <VcpkgInstalledDir Condition="'$(VcpkgInstalledDir)' == ''">$(VcpkgManifestRoot)\vcpkg_installed\$(Platform)\</VcpkgInstalledDir>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -72,7 +78,7 @@
       <PreprocessorDefinitions>_WINRT_DLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalUsingDirectories>$(WindowsSDK_WindowsMetadata);$(AdditionalUsingDirectories)</AdditionalUsingDirectories>
       <AdditionalOptions>/bigobj /w44388 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\ffmpeg\Build\$(PlatformTarget)\include;$(ProjectDir);$(GeneratedFilesDir);$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(GeneratedFilesDir);$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
@@ -80,7 +86,6 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateWindowsMetadata>true</GenerateWindowsMetadata>
-      <AdditionalLibraryDirectories>$(ProjectDir)..\ffmpeg\Build\$(PlatformTarget)\bin;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>avcodec.lib;avformat.lib;avutil.lib;swresample.lib;swscale.lib;mfplat.lib;mfuuid.lib;wmcodecdspuuid.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <ModuleDefinitionFile>FFmpegInterop.def</ModuleDefinitionFile>
     </Link>
@@ -197,6 +202,31 @@
     <Import Project="$(SolutionDir)packages\Microsoft.Windows.CppWinRT.3.0.260818.1\build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('$(SolutionDir)packages\Microsoft.Windows.CppWinRT.3.0.260818.1\build\native\Microsoft.Windows.CppWinRT.targets')" />
     <Import Project="$(SolutionDir)packages\Microsoft.Windows.ImplementationLibrary.1.0.260126.7\build\native\Microsoft.Windows.ImplementationLibrary.targets" Condition="Exists('$(SolutionDir)packages\Microsoft.Windows.ImplementationLibrary.1.0.260126.7\build\native\Microsoft.Windows.ImplementationLibrary.targets')" />
   </ImportGroup>
+  <Target Name="CollectFFmpegDependencies"
+          BeforeTargets="GetCopyToOutputDirectoryItems"
+          DependsOnTargets="VcpkgInstallManifestDependencies"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_FFmpegBinDir>$([MSBuild]::EnsureTrailingSlash('$(VcpkgInstalledDir)'))$(VcpkgTriplet)\bin\</_FFmpegBinDir>
+      <_FFmpegBinDir Condition="$(VcpkgConfiguration.StartsWith('Debug'))">$([MSBuild]::EnsureTrailingSlash('$(VcpkgInstalledDir)'))$(VcpkgTriplet)\debug\bin\</_FFmpegBinDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FFmpegComponent Include="avcodec;avformat;avutil;swresample;swscale" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_FFmpegBinDir)')"
+           Text="FFmpeg directory $(_FFmpegBinDir) is missing. Restore the vcpkg dependencies before packaging." />
+    <Error Condition="$([System.IO.Directory]::GetFiles('$(_FFmpegBinDir)', '%(_FFmpegComponent.Identity)*.dll').Length) == 0"
+           Text="Required FFmpeg dependency %(_FFmpegComponent.Identity)*.dll is missing from $(_FFmpegBinDir). Restore the vcpkg dependencies before packaging." />
+    <ItemGroup>
+      <_FFmpegDll Include="$(_FFmpegBinDir)%(_FFmpegComponent.Identity)*.dll" />
+    </ItemGroup>
+    <ItemGroup>
+      <ContentWithTargetPath Include="@(_FFmpegDll)">
+        <TargetPath>%(Filename)%(Extension)</TargetPath>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </ContentWithTargetPath>
+    </ItemGroup>
+  </Target>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>This project references NuGet package(s) that are missing on this computer. Use NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105. The missing file is {0}.</ErrorText>
